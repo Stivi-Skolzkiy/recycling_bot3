@@ -15,9 +15,9 @@ jobs:
       BOT_TOKEN: "123456789:TEST_TOKEN"
       DB_HOST: "localhost"
       DB_PORT: "5432"
-      DB_NAME: "Адреса вторсырья СВАО"
-      DB_USER: postgres
-      DB_PASSWORD: "Daf123456fad321"
+      DB_NAME: "test_database"
+      DB_USER: "test_user"
+      DB_PASSWORD: "test_password"
 
     steps:
       - name: Download project
