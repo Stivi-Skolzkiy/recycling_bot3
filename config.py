@@ -21,6 +21,7 @@ class Settings:
     db_name: str
     db_user: str
     db_password: str
+    proxy_url: str
 
 
 def load_settings() -> Settings:
@@ -33,6 +34,7 @@ def load_settings() -> Settings:
         db_name=os.getenv("DB_NAME", ""),
         db_user=os.getenv("DB_USER", "postgres"),
         db_password=os.getenv("DB_PASSWORD", ""),
+        proxy_url=os.getenv("PROXY_URL", ""),
     )
 
 

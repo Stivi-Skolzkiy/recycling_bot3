@@ -17,7 +17,9 @@ async def main():
         raise ValueError("Не указан токен Telegram-бота в файле .env")
 
     # Используем локальный прокси
-    session = AiohttpSession(proxy="http://127.0.0.1:10809")
+    session = AiohttpSession(
+    proxy=settings.proxy_url or None
+)
 
     bot = Bot(
         token=settings.bot_token,
