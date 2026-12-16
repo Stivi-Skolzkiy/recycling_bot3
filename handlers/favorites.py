@@ -9,7 +9,12 @@ from services.favorites import (
     remove_favorite,
 )
 
-from keyboards.favorites import get_favorite_item_keyboard
+from keyboards.favorites import (
+    get_favorite_item_keyboard,
+    get_favorites_menu_keyboard,
+)
+
+from keyboards.main import get_main_keyboard
 
 
 router = Router()
@@ -25,14 +30,16 @@ async def show_favorites(message: Message):
             await message.answer(
                 "❤️ У тебя пока нет избранных пунктов.\n\n"
                 "Добавить пункт можно с помощью кнопки "
-                "«В избранное» в результатах поиска."
+                "«В избранное» в результатах поиска.",
+                reply_markup=get_favorites_menu_keyboard()
             )
             return
 
         await message.answer(
             f"❤️ <b>Твои избранные пункты</b>\n\n"
             f"Количество: {len(favorites)}",
-            parse_mode="HTML"
+            parse_mode="HTML",
+            reply_markup=get_favorites_menu_keyboard()
         )
 
         for point in favorites:
@@ -67,6 +74,22 @@ async def show_favorites(message: Message):
         )
 
 
+# Возврат в главное меню
+@router.callback_query(F.data == "favorites:menu")
+async def return_to_main_menu(callback: CallbackQuery):
+    await callback.answer()
+
+    await callback.message.edit_reply_markup(
+        reply_markup=None
+    )
+
+    await callback.message.answer(
+        "🏠 Ты вернулся в главное меню.\n\n"
+        "Выбери нужное действие:",
+        reply_markup=get_main_keyboard()
+    )
+
+
 # Удаление пункта из избранного
 @router.callback_query(F.data.startswith("favorite:remove:"))
 async def remove_point_from_favorites(
@@ -82,9 +105,14 @@ async def remove_point_from_favorites(
 
         if removed:
             await callback.message.edit_text(
-                "💔 Пункт удалён из избранного."
+                "💔 Пункт удалён из избранного.",
+                reply_markup=None
             )
-            await callback.answer("Удалено из избранного.")
+
+            await callback.answer(
+                "Удалено из избранного."
+            )
+
         else:
             await callback.answer(
                 "Этот пункт уже отсутствует в избранном.",

@@ -1,4 +1,7 @@
 
+from html import escape
+import logging
+
 from aiogram import Router, F
 from aiogram.types import (
     Message,
@@ -9,15 +12,23 @@ from aiogram.types import (
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.context import FSMContext
 
+from config import settings
+
 from services.catalog import (
     get_categories,
     get_districts,
     get_points_by_category_and_district,
 )
-from services.reports import add_report, point_exists, REPORT_TYPES
+
+from services.reports import (
+    add_report,
+    point_exists,
+    get_point_report_details,
+    REPORT_TYPES,
+)
+
 from keyboards.reports import get_report_reasons_keyboard
 
-import logging
 
 logger = logging.getLogger(__name__)
 
@@ -398,6 +409,102 @@ async def save_report(
 
 
 # -------------------------------------------------
+# Уведомление администратора о новой жалобе
+# -------------------------------------------------
+
+async def notify_admin_about_report(
+    bot,
+    report_id: int,
+    telegram_user,
+    point_id: int,
+    report_type: str,
+    comment: str | None
+):
+    """Отправляет администратору информацию о новой жалобе."""
+
+    admin_chat_id = settings.admin_chat_id
+
+    if not admin_chat_id:
+        logger.warning(
+            "ADMIN_CHAT_ID не указан. Жалоба №%s сохранена, "
+            "но уведомление не отправлено.",
+            report_id
+        )
+        return
+
+    report_names = {
+        "closed": "❌ Пункт закрыт",
+        "wrong_address": "📍 Неверный адрес",
+        "category_not_accepted": "♻️ Не принимают эту категорию",
+        "comment": "💬 Другая проблема",
+    }
+
+    try:
+        point = await get_point_report_details(point_id)
+
+        if not point:
+            logger.error(
+                "Не удалось получить информацию о пункте для жалобы №%s",
+                report_id
+            )
+            return
+
+        username = (
+            f"@{telegram_user.username}"
+            if telegram_user.username
+            else "Не указан"
+        )
+
+        full_name = escape(telegram_user.full_name or "Не указано")
+        username = escape(username)
+        safe_comment = escape(comment) if comment else "Не оставлен"
+
+        point_name = escape(
+            point["name"] or "Пункт приёма вторсырья"
+        )
+        address = escape(point["address"] or "Не указан")
+        district = escape(point["district_name"] or "Не указан")
+        administrative_district = escape(
+    point["administrative_district_name"] or "Не указан"
+)
+
+        reason = report_names.get(
+            report_type,
+            "Неизвестная причина"
+        )
+
+        notification_text = (
+            f"⚠️ <b>Новое обращение №{report_id}</b>\n\n"
+            f"♻️ <b>Пункт:</b> {point_name}\n"
+            f"📍 <b>Адрес:</b> {address}\n"
+            f"🏙 <b>Район:</b> {district}\n\n"
+            f"<b>Причина:</b> {reason}\n"
+            f"💬 <b>Комментарий:</b> {safe_comment}\n\n"
+            f"👤 <b>Отправитель:</b> {full_name}\n"
+            f"🔗 <b>Username:</b> {username}\n"
+            f"🆔 <b>Telegram ID:</b> {telegram_user.id}"
+            f"🏙 <b>Административный округ:</b> {administrative_district}\n"
+        )
+
+        await bot.send_message(
+            chat_id=admin_chat_id,
+            text=notification_text,
+            parse_mode="HTML"
+        )
+
+        logger.info(
+            "Уведомление о жалобе №%s отправлено администратору.",
+            report_id
+        )
+
+    except Exception:
+        logger.exception(
+            "Не удалось отправить уведомление о жалобе №%s",
+            report_id
+        )
+
+
+# -------------------------------------------------
 # Пользователь отправил комментарий
 # -------------------------------------------------
 
@@ -437,6 +544,15 @@ async def receive_report_comment(
     try:
         report_id = await save_report(
             telegram_user_id=message.from_user.id,
+            point_id=point_id,
+            report_type=report_type,
+            comment=comment or None
+        )
+
+        await notify_admin_about_report(
+            bot=message.bot,
+            report_id=report_id,
+            telegram_user=message.from_user,
             point_id=point_id,
             report_type=report_type,
             comment=comment or None
@@ -490,6 +606,15 @@ async def skip_report_comment(
 
         report_id = await save_report(
             telegram_user_id=callback.from_user.id,
+            point_id=point_id,
+            report_type=report_type,
+            comment=None
+        )
+
+        await notify_admin_about_report(
+            bot=callback.bot,
+            report_id=report_id,
+            telegram_user=callback.from_user,
             point_id=point_id,
             report_type=report_type,
             comment=None
